@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoiceQA — Voice-Powered Document Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ── Reset & base ──────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0d0f18;
+      --surface:   #151826;
+      --card:      #1b1f33;
+      --border:    #252a42;
+      --accent:    #6c63ff;
+      --accent2:   #a78bfa;
+      --success:   #34d399;
+      --warn:      #fbbf24;
+      --danger:    #f87171;
+      --text:      #e2e8f0;
+      --muted:     #8892b0;
+      --radius:    14px;
+      --shadow:    0 8px 32px rgba(0,0,0,.45);
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem 4rem;
+    }
+
+    /* ── Animated background blobs ───────────────────── */
+    .blobs {
+      position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0;
+    }
+    .blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(90px);
+      opacity: .18;
+      animation: drift 14s ease-in-out infinite alternate;
+    }
+    .blob-1 { width: 520px; height: 520px; background: #6c63ff; top: -120px; left: -120px; animation-duration: 17s; }
+    .blob-2 { width: 400px; height: 400px; background: #a78bfa; bottom: -80px; right: -80px; animation-duration: 13s; animation-delay: -4s; }
+    .blob-3 { width: 300px; height: 300px; background: #34d399; top: 40%; left: 45%; animation-duration: 20s; animation-delay: -8s; }
+    @keyframes drift {
+      from { transform: translate(0, 0) scale(1); }
+      to   { transform: translate(40px, 30px) scale(1.07); }
+    }
+
+    /* ── Layout wrapper ───────────────────────────────── */
+    .wrapper {
+      position: relative; z-index: 1;
+      width: 100%; max-width: 720px;
+      display: flex; flex-direction: column; gap: 1.5rem;
+    }
+
+    /* ── Header ───────────────────────────────────────── */
+    header { text-align: center; padding: 1rem 0 .5rem; }
+    .badge {
+      display: inline-flex; align-items: center; gap: .4rem;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff; font-size: .72rem; font-weight: 600; letter-spacing: .08em;
+      text-transform: uppercase; border-radius: 99px; padding: .3rem .9rem;
+      margin-bottom: .8rem;
+    }
+    header h1 {
+      font-size: 2.4rem; font-weight: 700; letter-spacing: -.02em;
+      background: linear-gradient(120deg, var(--accent2) 0%, #fff 60%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    header p { color: var(--muted); font-size: .95rem; margin-top: .4rem; }
+
+    /* ── Pipeline visualiser ──────────────────────────── */
+    .pipeline {
+      display: flex; align-items: center; justify-content: center;
+      gap: .4rem; flex-wrap: wrap;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: .75rem 1.2rem;
+    }
+    .step {
+      display: flex; align-items: center; gap: .3rem;
+      font-size: .75rem; font-weight: 500; color: var(--muted);
+      padding: .25rem .6rem; border-radius: 6px; transition: all .3s;
+    }
+    .step.active { background: rgba(108,99,255,.18); color: var(--accent2); }
+    .step.done   { color: var(--success); }
+    .arrow { color: var(--border); font-size: .85rem; }
+
+    /* ── Main card ────────────────────────────────────── */
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 2rem; box-shadow: var(--shadow);
+    }
+
+    /* ── Mic button ───────────────────────────────────── */
+    .mic-area { display: flex; flex-direction: column; align-items: center; gap: 1.2rem; }
+
+    .mic-btn {
+      width: 100px; height: 100px; border-radius: 50%;
+      background: linear-gradient(145deg, #1e2336, #161929);
+      border: 2px solid var(--border);
+      cursor: pointer; display: grid; place-items: center;
+      transition: transform .2s, border-color .2s;
+      position: relative;
+    }
+    .mic-btn svg { width: 38px; height: 38px; fill: var(--muted); transition: fill .2s; }
+    .mic-btn:hover svg { fill: var(--accent2); }
+    .mic-btn.listening {
+      border-color: var(--accent);
+      animation: pulse-ring 1.2s ease-out infinite;
+    }
+    .mic-btn.listening svg { fill: var(--accent); }
+
+    @keyframes pulse-ring {
+      0%   { box-shadow: 0 0 0 0   rgba(108,99,255,.6); }
+      70%  { box-shadow: 0 0 0 18px rgba(108,99,255,0); }
+      100% { box-shadow: 0 0 0 0   rgba(108,99,255,0); }
+    }
+
+    .mic-label { font-size: .82rem; color: var(--muted); letter-spacing: .04em; }
+
+    /* ── Input row ────────────────────────────────────── */
+    .input-row {
+      display: flex; gap: .6rem;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: .5rem .5rem .5rem .9rem;
+      transition: border-color .2s;
+    }
+    .input-row:focus-within { border-color: var(--accent); }
+    .input-row input {
+      flex: 1; background: none; border: none; outline: none;
+      color: var(--text); font-family: inherit; font-size: .95rem;
+    }
+    .input-row input::placeholder { color: var(--muted); }
+    .ask-btn {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff; border: none; border-radius: 7px;
+      padding: .5rem 1.1rem; font-size: .85rem; font-weight: 600;
+      cursor: pointer; transition: opacity .2s;
+      white-space: nowrap;
+    }
+    .ask-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .ask-btn:hover:not(:disabled) { opacity: .88; }
+
+    /* ── Status bar ───────────────────────────────────── */
+    .status-bar {
+      font-size: .8rem; color: var(--muted); text-align: center;
+      min-height: 1.2em; transition: color .3s;
+    }
+    .status-bar.listening { color: var(--accent2); }
+    .status-bar.loading   { color: var(--warn); }
+    .status-bar.error     { color: var(--danger); }
+    .status-bar.success   { color: var(--success); }
+
+    /* ── Answer card ──────────────────────────────────── */
+    .answer-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: var(--radius); padding: 1.4rem 1.6rem;
+      display: none; animation: slide-up .35s ease;
+    }
+    .answer-card.visible { display: block; }
+    @keyframes slide-up {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .answer-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: .8rem;
+    }
+    .answer-header span { font-size: .72rem; font-weight: 600; color: var(--accent2); text-transform: uppercase; letter-spacing: .07em; }
+
+    .confidence-badge {
+      font-size: .7rem; font-weight: 600; padding: .2rem .55rem;
+      border-radius: 99px; background: rgba(52,211,153,.15); color: var(--success);
+    }
+    .confidence-badge.low { background: rgba(251,191,36,.15); color: var(--warn); }
+
+    .answer-text { line-height: 1.7; color: var(--text); font-size: .93rem; }
+
+    .question-echo {
+      font-size: .78rem; color: var(--muted); margin-bottom: .5rem;
+      font-style: italic;
+    }
+
+    /* ── Audio player ─────────────────────────────────── */
+    .player-wrap { margin-top: 1.1rem; }
+    .player-wrap audio { width: 100%; border-radius: 8px; height: 36px; }
+
+    /* ── History ──────────────────────────────────────── */
+    .history-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1.2rem 1.6rem;
+      display: none;
+    }
+    .history-card.visible { display: block; }
+    .history-title {
+      font-size: .75rem; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .07em; margin-bottom: .8rem;
+    }
+    .history-list { list-style: none; display: flex; flex-direction: column; gap: .4rem; }
+    .history-list li {
+      font-size: .83rem; color: var(--muted); padding: .35rem .7rem;
+      border-radius: 6px; cursor: pointer; transition: background .15s, color .15s;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .history-list li:hover { background: var(--surface); color: var(--text); }
+    .history-list li::before { content: "↑ "; opacity: .45; }
+
+    /* ── Responsive ───────────────────────────────────── */
+    @media (max-width: 500px) {
+      header h1 { font-size: 1.7rem; }
+      .pipeline  { display: none; }
+      .card      { padding: 1.4rem; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="blobs">
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+  <div class="blob blob-3"></div>
+</div>
+
+<div class="wrapper">
+
+  <!-- Header -->
+  <header>
+    <div class="badge">
+      <svg width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#fff"/></svg>
+      AI · RAG · Voice
+    </div>
+    <h1>VoiceQA Agent</h1>
+    <p>Ask questions about your document — by voice or by typing.</p>
+  </header>
+
+  <!-- Pipeline visual -->
+  <div class="pipeline" id="pipeline">
+    <div class="step" id="step-voice">🎙 Voice Input</div>
+    <div class="arrow">→</div>
+    <div class="step" id="step-stt">📝 Speech-to-Text</div>
+    <div class="arrow">→</div>
+    <div class="step" id="step-rag">🔍 RAG Search</div>
+    <div class="arrow">→</div>
+    <div class="step" id="step-tts">🔊 Text-to-Speech</div>
+    <div class="arrow">→</div>
+    <div class="step" id="step-answer">✅ Answer</div>
+  </div>
+
+  <!-- Main interaction card -->
+  <div class="card">
+    <div class="mic-area">
+      <button class="mic-btn" id="micBtn" title="Click to speak">
+        <!-- microphone icon -->
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm6.364 9.636a1 1 0 0 1 1 1A7.364 7.364 0 0 1 13 18.93V21h2a1 1 0 1 1 0 2H9a1 1 0 1 1 0-2h2v-2.07A7.364 7.364 0 0 1 4.636 11.636a1 1 0 1 1 2 0A5.364 5.364 0 0 0 12 17a5.364 5.364 0 0 0 5.364-5.364 1 1 0 0 1 1-1z"/>
+        </svg>
+      </button>
+      <span class="mic-label" id="micLabel">Click mic or type below</span>
+    </div>
+
+    <br />
+
+    <div class="input-row">
+      <input type="text" id="questionInput" placeholder="Type your question here …" autocomplete="off" />
+      <button class="ask-btn" id="askBtn">Ask</button>
+    </div>
+
+    <div class="status-bar" id="statusBar">Ready</div>
+  </div>
+
+  <!-- Answer card -->
+  <div class="answer-card" id="answerCard">
+    <div class="answer-header">
+      <span>Answer</span>
+      <span class="confidence-badge" id="confidenceBadge"></span>
+    </div>
+    <p class="question-echo" id="questionEcho"></p>
+    <p class="answer-text" id="answerText"></p>
+    <div class="player-wrap">
+      <audio id="audioPlayer" controls></audio>
+    </div>
+  </div>
+
+  <!-- History -->
+  <div class="history-card" id="historyCard">
+    <div class="history-title">Recent Questions</div>
+    <ul class="history-list" id="historyList"></ul>
+  </div>
+
+</div>
+
+<script>
+  /* ── State ──────────────────────────────────────────── */
+  const MAX_HISTORY = 6;
+  const history = [];
+  let isLoading = false;
+
+  /* ── DOM refs ───────────────────────────────────────── */
+  const micBtn        = document.getElementById("micBtn");
+  const micLabel      = document.getElementById("micLabel");
+  const questionInput = document.getElementById("questionInput");
+  const askBtn        = document.getElementById("askBtn");
+  const statusBar     = document.getElementById("statusBar");
+  const answerCard    = document.getElementById("answerCard");
+  const answerText    = document.getElementById("answerText");
+  const questionEcho  = document.getElementById("questionEcho");
+  const confidenceBadge = document.getElementById("confidenceBadge");
+  const audioPlayer   = document.getElementById("audioPlayer");
+  const historyCard   = document.getElementById("historyCard");
+  const historyList   = document.getElementById("historyList");
+
+  /* ── Pipeline steps ─────────────────────────────────── */
+  const steps = {
+    voice:  document.getElementById("step-voice"),
+    stt:    document.getElementById("step-stt"),
+    rag:    document.getElementById("step-rag"),
+    tts:    document.getElementById("step-tts"),
+    answer: document.getElementById("step-answer"),
+  };
+
+  function resetSteps() {
+    Object.values(steps).forEach(s => s.classList.remove("active", "done"));
+  }
+  function activateStep(key) {
+    Object.values(steps).forEach(s => { if (s.classList.contains("active")) s.classList.replace("active","done"); });
+    if (steps[key]) steps[key].classList.add("active");
+  }
+  function doneAllSteps() {
+    Object.values(steps).forEach(s => s.classList.add("done"));
+  }
+
+  /* ── Status helper ──────────────────────────────────── */
+  function setStatus(msg, type = "") {
+    statusBar.textContent = msg;
+    statusBar.className = "status-bar " + type;
+  }
+
+  /* ── Speech Recognition ─────────────────────────────── */
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let isListening = false;
+
+  if (SpeechRecognition) {
+    recognition = new SpeechRecognition();
+    recognition.lang = "en-US";
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      isListening = true;
+      micBtn.classList.add("listening");
+      micLabel.textContent = "Listening … speak now";
+      resetSteps();
+      activateStep("voice");
+      setStatus("Listening …", "listening");
+    };
+
+    recognition.onresult = (e) => {
+      const transcript = Array.from(e.results)
+        .map(r => r[0].transcript)
+        .join("");
+      questionInput.value = transcript;
+      if (e.results[e.results.length - 1].isFinal) {
+        activateStep("stt");
+        setStatus("Transcription complete — sending to RAG …", "loading");
+        submitQuestion(transcript);
+      }
+    };
+
+    recognition.onerror = (e) => {
+      isListening = false;
+      micBtn.classList.remove("listening");
+      micLabel.textContent = "Click mic or type below";
+      setStatus("Microphone error: " + e.error, "error");
+      resetSteps();
+    };
+
+    recognition.onend = () => {
+      isListening = false;
+      micBtn.classList.remove("listening");
+      micLabel.textContent = "Click mic or type below";
+    };
+  } else {
+    micBtn.disabled = true;
+    micLabel.textContent = "Speech API not available — type your question";
+  }
+
+  micBtn.addEventListener("click", () => {
+    if (!recognition) return;
+    if (isListening) { recognition.stop(); return; }
+    questionInput.value = "";
+    recognition.start();
+  });
+
+  /* ── Submit via keyboard ────────────────────────────── */
+  questionInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") askBtn.click();
+  });
+
+  askBtn.addEventListener("click", () => {
+    const q = questionInput.value.trim();
+    if (!q) { setStatus("Please enter or speak a question.", "error"); return; }
+    resetSteps();
+    activateStep("stt");
+    submitQuestion(q);
+  });
+
+  /* ── Core submit function ───────────────────────────── */
+  async function submitQuestion(question) {
+    if (isLoading) return;
+    isLoading = true;
+    askBtn.disabled = true;
+    setStatus("Searching document …", "loading");
+    activateStep("rag");
+
+    try {
+      const res = await fetch("/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data.error || "Server error");
+
+      activateStep("tts");
+      setStatus("Generating spoken answer …", "loading");
+
+      // Small delay so the pipeline visual is visible
+      await new Promise(r => setTimeout(r, 300));
+
+      // Populate answer card
+      questionEcho.textContent = `Q: "${data.question}"`;
+      answerText.textContent   = data.answer;
+
+      const conf = data.confidence;
+      confidenceBadge.textContent = `Confidence: ${conf}%`;
+      confidenceBadge.className   = "confidence-badge" + (conf < 40 ? " low" : "");
+
+      answerCard.classList.add("visible");
+
+      // Audio
+      audioPlayer.src = data.audio_url + "?t=" + Date.now();
+      audioPlayer.load();
+      audioPlayer.play().catch(() => {/* autoplay blocked — user can press play */});
+
+      doneAllSteps();
+      setStatus("Done! Audio is playing.", "success");
+      addToHistory(question);
+
+    } catch (err) {
+      setStatus("Error: " + err.message, "error");
+      resetSteps();
+    } finally {
+      isLoading = false;
+      askBtn.disabled = false;
+    }
+  }
+
+  /* ── History ────────────────────────────────────────── */
+  function addToHistory(question) {
+    if (history.includes(question)) return;
+    history.unshift(question);
+    if (history.length > MAX_HISTORY) history.pop();
+    renderHistory();
+  }
+
+  function renderHistory() {
+    if (history.length === 0) { historyCard.classList.remove("visible"); return; }
+    historyCard.classList.add("visible");
+    historyList.innerHTML = "";
+    history.forEach(q => {
+      const li = document.createElement("li");
+      li.textContent = q;
+      li.title = q;
+      li.addEventListener("click", () => {
+        questionInput.value = q;
+        askBtn.click();
+      });
+      historyList.appendChild(li);
+    });
+  }
+</script>
+</body>
+</html>
